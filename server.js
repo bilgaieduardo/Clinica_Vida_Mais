@@ -1,5 +1,6 @@
 // server.js
-// Webhook do Dialogflow ES para rodar no Render, com IA generativa (Claude)
+// Webhook do Dialogflow ES para rodar no Render, usando a API gratuita do Gemini
+// (Google AI Studio - não precisa de faturamento no Google Cloud)
 
 const express = require('express');
 const fetch = require('node-fetch');
@@ -7,7 +8,7 @@ const fetch = require('node-fetch');
 const app = express();
 app.use(express.json());
 
-const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const PORT = process.env.PORT || 3000;
 
 const SYSTEM_PROMPT = `Você é o assistente virtual da Clínica Vida Mais.
@@ -32,26 +33,28 @@ app.post('/webhook', async (req, res) => {
       return res.json({ fulfillmentText: 'OK' });
     }
 
-    const claudeResponse = await fetch('https://api.anthropic.com/v1/messages', {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`;
+
+    const geminiResponse = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01'
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'claude-sonnet-5',
-        max_tokens: 300,
-        system: SYSTEM_PROMPT,
-        messages: [
-          { role: 'user', content: queryText }
+        system_instruction: {
+          parts: [{ text: SYSTEM_PROMPT }]
+        },
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: queryText }]
+          }
         ]
       })
     });
 
-    const data = await claudeResponse.json();
-    const textBlock = data.content?.find(c => c.type === 'text');
-    const respostaIA = textBlock?.text || 'Desculpe, não consegui entender. Pode reformular?';
+    const data = await geminiResponse.json();
+    const respostaIA =
+      data.candidates?.[0]?.content?.parts?.[0]?.text ||
+      'Desculpe, não consegui entender. Pode reformular?';
 
     return res.json({ fulfillmentText: respostaIA });
 
